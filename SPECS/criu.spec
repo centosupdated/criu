@@ -1,6 +1,6 @@
 Name: criu
-Version: 1.6.1
-Release: 3%{?dist}
+Version: 2.3
+Release: 2%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
@@ -11,18 +11,18 @@ Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
 # The patch aio-fix.patch is needed as RHEL7
 # doesn't do "nr_events *= 2" in ioctx_alloc().
 Patch0: aio-fix.patch
-# This patch fixes criu check to correctly detect if
-# the kernel supports all required clone arguments.
-Patch1: criu-check-for-CLONE_NEWUSER-CLONE_NEWPID.patch
-# This patches prints to the console and syslog
-# that criu is still a tech preview and unsupported.
-# https://bugzilla.redhat.com/show_bug.cgi?id=1243521
-Patch2: tech-preview-info-bz1243521.patch
-Patch3: 98c8e44f749dd7ed0aa8c540f566bda54d7adfa1.patch
+Patch1: https://github.com/xemul/criu/commit/2fdef836a59938b169ca3c8f2c813b35258f1ed5.patch
+Patch2: https://github.com/xemul/criu/commit/ed8fecd12d7ce37d7ebdc35837e184caba7a14b4.patch
 
 BuildRequires: systemd
 
-BuildRequires: protobuf-devel protobuf-c-devel python2-devel
+%if 0%{?rhel}
+# RHEL has no asciidoc; take man-page from Fedora 24
+# zcat /usr/share/man/man8/criu.8.gz > criu.8
+Source1: criu.8
+%endif
+
+BuildRequires: protobuf-devel protobuf-c-devel python2-devel libnl3-devel libcap-devel
 %if 0%{?fedora}
 BuildRequires: asciidoc xmlto
 %endif
@@ -31,7 +31,11 @@ BuildRequires: asciidoc xmlto
 # code is very architecture specific
 # once imported in RCS it needs a bug openend explaining the ExclusiveArch
 # https://bugzilla.redhat.com/show_bug.cgi?id=902875
-ExclusiveArch: x86_64 %{arm}
+%if 0%{?fedora}
+ExclusiveArch: x86_64 %{arm} ppc64le aarch64
+%else
+ExclusiveArch: x86_64 ppc64le
+%endif
 
 %description
 criu is the user-space part of Checkpoint/Restore in User-space
@@ -70,7 +74,6 @@ their content in human-readable form.
 %patch0 -p1
 %patch1 -p1
 %patch2 -p1
-%patch3 -p1
 
 %build
 # %{?_smp_mflags} does not work
@@ -82,27 +85,21 @@ make docs V=1
 
 
 %install
-mkdir -p $RPM_BUILD_ROOT%{_sysconfdir}/logrotate.d
-%if 0%{?rhel}
-# disable documentation as it requires asciidoc (which is not available on RHEL7)
-sed -i -e 's,$(CRIU-LIB) install-man,$(CRIU-LIB),g' Makefile
+make install-criu DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
+make install-lib DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
+%if 0%{?fedora}
+# ony install documentation on Fedora as it requires asciidoc,
+# which is not available on RHEL7
+make install-man DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
+%else
+install -p -m 644  -D %{SOURCE1} $RPM_BUILD_ROOT%{_mandir}/man8/%{name}.8
 %endif
-make install DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir} LOGROTATEDIR=%{_sysconfdir}/logrotate.d
 
 %if 0%{?rhel}
-# remove criu daemon related files
-rm $RPM_BUILD_ROOT%{_sysconfdir}/logrotate.d/criu-service
-rm $RPM_BUILD_ROOT%{_unitdir}/criu.service
-rm $RPM_BUILD_ROOT%{_unitdir}/criu.socket
 # remove devel package
 rm -rf $RPM_BUILD_ROOT%{_includedir}/criu
 rm $RPM_BUILD_ROOT%{_libdir}/*.so*
 rm -rf $RPM_BUILD_ROOT%{_libdir}/pkgconfig
-%endif
-
-%if 0%{?fedora}
-# upstream renamed to binary to criu
-ln -s %{_sbindir}/criu $RPM_BUILD_ROOT%{_sbindir}/crtools
 %endif
 
 %post -p /sbin/ldconfig
@@ -110,12 +107,8 @@ ln -s %{_sbindir}/criu $RPM_BUILD_ROOT%{_sbindir}/crtools
 
 %files
 %{_sbindir}/%{name}
-%if 0%{?fedora}
-%{_sbindir}/crtools
 %doc %{_mandir}/man8/criu.8*
-%{_unitdir}/criu.service
-%{_unitdir}/criu.socket
-%{_sysconfdir}/logrotate.d/%{name}-service
+%if 0%{?fedora}
 %{_libdir}/*.so.*
 %endif
 %doc README.md COPYING
@@ -136,6 +129,43 @@ ln -s %{_sbindir}/criu $RPM_BUILD_ROOT%{_sbindir}/crtools
 
 
 %changelog
+* Tue Jun 14 2016 Adrian Reber <areber@redhat.com> - 2.3-2
+- Added patches to handle in-flight TCP connections
+
+* Tue Jun 14 2016 Adrian Reber <areber@redhat.com> - 2.3-1
+- Update to 2.3
+- Copy man-page from Fedora 24 for RHEL
+
+* Mon May 23 2016 Adrian Reber <adrian@lisas.de> - 2.2-1
+- Update to 2.2
+
+* Tue Apr 12 2016 Adrian Reber <adrian@lisas.de> - 2.1-2
+- Remove crtools symbolic link
+
+* Mon Apr 11 2016 Adrian Reber <adrian@lisas.de> - 2.1-1
+- Update to 2.1
+
+* Fri Apr 08 2016 Adrian Reber <areber@redhat.com> - 2.0-3
+- Exclude arm and aarch64 from build
+
+* Wed Apr 06 2016 Adrian Reber <areber@redhat.com> - 2.0-2
+- Merge changes from Fedora
+
+* Thu Mar 10 2016 Andrey Vagin <avagin@openvz.org> - 2.0-1
+- Update to 2.0
+
+* Wed Feb 03 2016 Fedora Release Engineering <releng@fedoraproject.org> - 1.8-2
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_24_Mass_Rebuild
+
+* Mon Dec 07 2015 Adrian Reber <adrian@lisas.de> - 1.8-1
+- Update to 1.8
+
+* Mon Nov 02 2015 Adrian Reber <adrian@lisas.de> - 1.7.2-1
+- Update to 1.7.2
+
+* Mon Sep 7 2015 Andrey Vagin <avagin@openvz.org> - 1.7-1
+- Update to 1.7
+
 * Mon Aug 31 2015 Adrian Reber <areber@redhat.com> - 1.6.1-3
 - added patch to fix broken docker checkpoint/restore (#1258539)
 
