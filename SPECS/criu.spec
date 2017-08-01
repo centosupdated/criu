@@ -1,5 +1,5 @@
 Name: criu
-Version: 2.3
+Version: 2.12
 Release: 2%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
@@ -11,18 +11,21 @@ Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
 # The patch aio-fix.patch is needed as RHEL7
 # doesn't do "nr_events *= 2" in ioctx_alloc().
 Patch0: aio-fix.patch
-Patch1: https://github.com/xemul/criu/commit/2fdef836a59938b169ca3c8f2c813b35258f1ed5.patch
-Patch2: https://github.com/xemul/criu/commit/ed8fecd12d7ce37d7ebdc35837e184caba7a14b4.patch
-
-BuildRequires: systemd
+Patch1: 0001-kerndat-Detect-if-we-have-guard-page-mangle-in-procf.patch
+Patch2: 0002-mem-Don-t-assume-guard-page-is-returned-in-procfs-wi.patch
 
 %if 0%{?rhel}
+BuildRequires: systemd
+
 # RHEL has no asciidoc; take man-page from Fedora 24
 # zcat /usr/share/man/man8/criu.8.gz > criu.8
 Source1: criu.8
+Source2: crit.1
 %endif
 
+BuildRequires: libnet-devel
 BuildRequires: protobuf-devel protobuf-c-devel python2-devel libnl3-devel libcap-devel
+BuildRequires: perl
 %if 0%{?fedora}
 BuildRequires: asciidoc xmlto
 %endif
@@ -36,6 +39,7 @@ ExclusiveArch: x86_64 %{arm} ppc64le aarch64
 %else
 ExclusiveArch: x86_64 ppc64le
 %endif
+
 
 %description
 criu is the user-space part of Checkpoint/Restore in User-space
@@ -70,7 +74,7 @@ their content in human-readable form.
 
 
 %prep
-%setup -q -n criu-%{version}
+%setup -q
 %patch0 -p1
 %patch1 -p1
 %patch2 -p1
@@ -93,6 +97,7 @@ make install-lib DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
 make install-man DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
 %else
 install -p -m 644  -D %{SOURCE1} $RPM_BUILD_ROOT%{_mandir}/man8/%{name}.8
+install -p -m 644  -D %{SOURCE2} $RPM_BUILD_ROOT%{_mandir}/man1/crit.1
 %endif
 
 %if 0%{?rhel}
@@ -100,6 +105,7 @@ install -p -m 644  -D %{SOURCE1} $RPM_BUILD_ROOT%{_mandir}/man8/%{name}.8
 rm -rf $RPM_BUILD_ROOT%{_includedir}/criu
 rm $RPM_BUILD_ROOT%{_libdir}/*.so*
 rm -rf $RPM_BUILD_ROOT%{_libdir}/pkgconfig
+rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %endif
 
 %post -p /sbin/ldconfig
@@ -110,6 +116,7 @@ rm -rf $RPM_BUILD_ROOT%{_libdir}/pkgconfig
 %doc %{_mandir}/man8/criu.8*
 %if 0%{?fedora}
 %{_libdir}/*.so.*
+%{_libexecdir}/%{name}
 %endif
 %doc README.md COPYING
 
@@ -126,9 +133,16 @@ rm -rf $RPM_BUILD_ROOT%{_libdir}/pkgconfig
 
 %files -n crit
 %{_bindir}/crit
+%doc %{_mandir}/man1/crit.1*
 
 
 %changelog
+* Wed Jun 28 2017 Adrian Reber <areber@redhat.com> - 2.12-2
+- Added patches for guard page kernel fixes
+
+* Thu Mar 09 2017 Adrian Reber <areber@redhat.com> - 2.12-1
+- Update to 2.12
+
 * Tue Jun 14 2016 Adrian Reber <areber@redhat.com> - 2.3-2
 - Added patches to handle in-flight TCP connections
 
