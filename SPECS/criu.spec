@@ -1,5 +1,11 @@
+%if 0%{?fedora} > 27
+%global py2_prefix python2
+%else
+%global py2_prefix python
+%endif
+
 Name: criu
-Version: 2.12
+Version: 3.5
 Release: 4%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
@@ -8,36 +14,33 @@ Group: System Environment/Base
 License: GPLv2
 URL: http://criu.org/
 Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
-Patch1: 0001-kerndat-Detect-if-we-have-guard-page-mangle-in-procf.patch
-Patch2: 0002-mem-Don-t-assume-guard-page-is-returned-in-procfs-wi.patch
-Patch3: 0001-Fix-ppc64el-build-failure-by-not-redefining-AT_VECTO.patch
+Patch0: 0001-fix-building-on-newest-glibc-and-kernel.patch
 
-%if 0%{?rhel} || 0%{?rhel_alt}
-BuildRequires: systemd
-
-# RHEL has no asciidoc; take man-page from Fedora 24
+%if ! 0%{?fedora}
+BuildRequires: perl
+# RHEL has no asciidoc; take man-page from Fedora 26
 # zcat /usr/share/man/man8/criu.8.gz > criu.8
 Source1: criu.8
 Source2: crit.1
+# The patch aio-fix.patch is needed as RHEL7
+# doesn't do "nr_events *= 2" in ioctx_alloc().
+Patch100: aio-fix.patch
 %endif
 
+Source3: criu-tmpfiles.conf
+
+BuildRequires: systemd
 BuildRequires: libnet-devel
 BuildRequires: protobuf-devel protobuf-c-devel python2-devel libnl3-devel libcap-devel
-BuildRequires: perl
 %if 0%{?fedora}
 BuildRequires: asciidoc xmlto
+BuildRequires: perl-interpreter
 %endif
 
-# user-space and kernel changes are only available for x86_64 and ARM
-# code is very architecture specific
-# once imported in RCS it needs a bug openend explaining the ExclusiveArch
+# user-space and kernel changes are only available for x86_64, arm,
+# ppc64le, aarch64 and s390x
 # https://bugzilla.redhat.com/show_bug.cgi?id=902875
-%if 0%{?fedora}
-ExclusiveArch: x86_64 %{arm} ppc64le aarch64
-%else
-ExclusiveArch: x86_64 ppc64le aarch64
-%endif
-
+ExclusiveArch: x86_64 %{arm} ppc64le aarch64 s390x
 
 %description
 criu is the user-space part of Checkpoint/Restore in User-space
@@ -54,17 +57,18 @@ Requires: %{name} = %{version}-%{release}
 This package contains header files and libraries for %{name}.
 %endif
 
-%package -n python-%{name}
+%package -n %{py2_prefix}-%{name}
+%{?python_provide:%python_provide %{py2_prefix}-%{name}}
 Summary: Python bindings for %{name}
 Group: Development/Languages
 Requires: %{name} = %{version}-%{release} python-ipaddr protobuf-python
 
-%description -n python-%{name}
+%description -n %{py2_prefix}-%{name}
 python-%{name} contains Python bindings for %{name}.
 
 %package -n crit
 Summary: CRIU image tool
-Requires: python-%{name} = %{version}-%{release}
+Requires: %{py2_prefix}-%{name} = %{version}-%{release}
 
 %description -n crit
 crit is a tool designed to decode CRIU binary dump files and show
@@ -73,14 +77,12 @@ their content in human-readable form.
 
 %prep
 %setup -q
-%patch1 -p1
-%patch2 -p1
-%patch3 -p1
+%patch0 -p1
 
 %build
 # %{?_smp_mflags} does not work
 # -fstack-protector breaks build
-CFLAGS+=`echo %{optflags} | sed -e 's,-fstack-protector\S*,,g'` make V=1 WERROR=0 PREFIX=%{_prefix}
+CFLAGS+=`echo %{optflags} | sed -e 's,-fstack-protector\S*,,g'` make V=1 WERROR=0 PREFIX=%{_prefix} RUNDIR=/run/criu
 %if 0%{?fedora}
 make docs V=1
 %endif
@@ -90,7 +92,7 @@ make docs V=1
 make install-criu DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
 make install-lib DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
 %if 0%{?fedora}
-# ony install documentation on Fedora as it requires asciidoc,
+# only install documentation on Fedora as it requires asciidoc,
 # which is not available on RHEL7
 make install-man DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
 %else
@@ -98,7 +100,11 @@ install -p -m 644  -D %{SOURCE1} $RPM_BUILD_ROOT%{_mandir}/man8/%{name}.8
 install -p -m 644  -D %{SOURCE2} $RPM_BUILD_ROOT%{_mandir}/man1/crit.1
 %endif
 
-%if 0%{?rhel} || 0%{?rhel_alt}
+mkdir -p %{buildroot}%{_tmpfilesdir}
+install -m 0644 %{SOURCE3} %{buildroot}%{_tmpfilesdir}/%{name}.conf
+install -d -m 0755 %{buildroot}/run/%{name}/
+
+%if ! 0%{?fedora}
 # remove devel package
 rm -rf $RPM_BUILD_ROOT%{_includedir}/criu
 rm $RPM_BUILD_ROOT%{_libdir}/*.so*
@@ -116,6 +122,8 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %{_libdir}/*.so.*
 %{_libexecdir}/%{name}
 %endif
+%dir /run/%{name}
+%{_tmpfilesdir}/%{name}.conf
 %doc README.md COPYING
 
 %if 0%{?fedora}
@@ -125,7 +133,7 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %{_libdir}/pkgconfig/*.pc
 %endif
 
-%files -n python-%{name}
+%files -n %{py2_prefix}-%{name}
 %{python2_sitelib}/pycriu/*
 %{python2_sitelib}/*egg-info
 
@@ -135,21 +143,72 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 
 
 %changelog
-* Tue Sep 12 2017 Adrian Reber <areber@redhat.com> - 2.12-4
-- One more patch to use the correct define for AT_VECTOR_SIZE_ARCH
-  on the rhel-alt-7.4 branch
+* Tue Oct 10 2017 Adrian Reber <areber@redhat.com> - 3.5-4
+- Upgrade imported manpages to 3.5
 
-* Tue Sep 12 2017 Adrian Reber <areber@redhat.com> - 2.12-3
-- Removed aio-fix.patch for rhel-alt-7.4 rebuild
-- Made spec-file rhel-alt-7.4 defines aware
-- Rebuilt for rhel-alt-7.4 to pick up correct kernel defines
-- Added aarch64 architecture for rhel-alt-7.4
+* Mon Oct 09 2017 Adrian Reber <areber@redhat.com> - 3.5-3
+- Fix ExclusiveArch on RHEL
+
+* Mon Oct 02 2017 Adrian Reber <adrian@lisas.de> - 3.5-2
+- Merge RHEL and Fedora spec file
+
+* Thu Sep 28 2017 Adrian Reber <adrian@lisas.de> - 3.5-1
+- Update to 3.5 (#1496614)
+
+* Sun Aug 27 2017 Adrian Reber <adrian@lisas.de> - 3.4-1
+- Update to 3.4 (#1483774)
+- Removed upstreamed patches
+- Added s390x (#1475719)
+
+* Sat Aug 19 2017 Zbigniew Jędrzejewski-Szmek <zbyszek@in.waw.pl> - 3.3-5
+- Python 2 binary package renamed to python2-criu
+  See https://fedoraproject.org/wiki/FinalizingFedoraSwitchtoPython3
+
+* Wed Aug 02 2017 Fedora Release Engineering <releng@fedoraproject.org> - 3.3-4
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_27_Binutils_Mass_Rebuild
+
+* Wed Jul 26 2017 Fedora Release Engineering <releng@fedoraproject.org> - 3.3-3
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_27_Mass_Rebuild
+
+* Thu Jul 20 2017 Adrian Reber <adrian@lisas.de> - 3.3-2
+- Added patches to handle changes in glibc
+
+* Wed Jul 19 2017 Adrian Reber <adrian@lisas.de> - 3.3-1
+- Update to 3.3
+
+* Fri Jun 30 2017 Adrian Reber <adrian@lisas.de> - 3.2.1-2
+- Added patches to handle unified hierarchy and new glibc
+
+* Wed Jun 28 2017 Adrian Reber <adrian@lisas.de> - 3.2.1-1
+- Update to 3.2.1-1
 
 * Wed Jun 28 2017 Adrian Reber <areber@redhat.com> - 2.12-2
 - Added patches for guard page kernel fixes
 
-* Thu Mar 09 2017 Adrian Reber <areber@redhat.com> - 2.12-1
+* Thu Mar 09 2017 Adrian Reber <adrian@lisas.de> - 2.12-1
 - Update to 2.12
+
+* Fri Feb 17 2017 Adrian Reber <adrian@lisas.de> - 2.11.1-1
+- Update to 2.11.1
+
+* Thu Feb 16 2017 Adrian Reber <adrian@lisas.de> - 2.11-1
+- Update to 2.11
+
+* Mon Feb 13 2017 Adrian Reber <adrian@lisas.de> - 2.10-4
+- Added patch to fix build on ppc64le
+
+* Fri Feb 10 2017 Fedora Release Engineering <releng@fedoraproject.org> - 2.10-3
+- Rebuilt for https://fedoraproject.org/wiki/Fedora_26_Mass_Rebuild
+
+* Mon Jan 23 2017 Orion Poplawski <orion@cora.nwra.com> - 2.10-2
+- Rebuild for protobuf 3.2.0
+
+* Mon Jan 16 2017 Adrian Reber <adrian@lisas.de> - 2.10-1
+- Update to 2.10
+
+* Mon Dec 12 2016 Adrian Reber <adrian@lisas.de> - 2.9-1
+- Update to 2.9
+- Added crit manpage to crit subpackage
 
 * Tue Jun 14 2016 Adrian Reber <areber@redhat.com> - 2.3-2
 - Added patches to handle in-flight TCP connections
