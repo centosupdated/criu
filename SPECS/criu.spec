@@ -1,31 +1,24 @@
-%if 0%{?fedora} > 27 || 0%{?rhel} > 7
-%global py2_prefix python2
+%if 0%{?fedora} >= 27 || 0%{?rhel} > 7
+%global py_prefix python3
+%global py_binary %{py_prefix}
 %else
-%global py2_prefix python
+%global py_prefix python
+%global py_binary python2
 %endif
 
+# With annobin enabled, CRIU does not work anymore. It seems CRIU's
+# parasite code breaks if annobin is enabled.
+%undefine _annotated_build
+
 Name: criu
-Version: 3.9
-Release: 5%{?dist}
+Version: 3.12
+Release: 2%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
-Group: System Environment/Base
 License: GPLv2
 URL: http://criu.org/
 Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
-
-Patch1: 0001-criu-Remove-PAGE_IMAGE_SIZE.patch
-Patch2: 0002-parasite-Rename-misnamed-nr_pages.patch
-Patch3: 0003-aio-Allow-expressions-in-NR_IOEVENTS_IN_PAGES-macro.patch
-Patch4: 0004-compel-criu-Add-ARCH_HAS_LONG_PAGES-to-PIE-binaries.patch
-Patch5: 0005-criu-dump-Fix-size-of-personality-buffer.patch
-Patch6: 0006-criu-log-Define-log-buffer-length-without-PAGE_SIZE.patch
-Patch7: 0007-criu-proc-Define-BUF_SIZE-without-PAGE_SIZE-dependen.patch
-Patch8: 0008-ppc64-aarch64-Dynamically-define-PAGE_SIZE.patch
-Patch9: https://github.com/checkpoint-restore/criu/commit/80a4d3cf8cf227c1d0aa45153a6324b16ae5a647.patch
-Patch10: https://github.com/checkpoint-restore/criu/commit/27034e7c64b00a1f2467afb5ebb1d5b9b1a06ce1.patch
-
 
 %if 0%{?rhel} && 0%{?rhel} <= 7
 BuildRequires: perl
@@ -40,12 +33,19 @@ Patch100: aio-fix.patch
 
 Source3: criu-tmpfiles.conf
 
+BuildRequires: gcc
 BuildRequires: systemd
 BuildRequires: libnet-devel
-BuildRequires: protobuf-devel protobuf-c-devel python2-devel libnl3-devel libcap-devel
+BuildRequires: protobuf-devel protobuf-c-devel %{py_prefix}-devel libnl3-devel libcap-devel
 %if 0%{?fedora} || 0%{?rhel} > 7
 BuildRequires: asciidoc xmlto
 BuildRequires: perl-interpreter
+BuildRequires: libselinux-devel
+# Checkpointing containers with a tmpfs requires tar
+Recommends: tar
+%if 0%{?fedora}
+BuildRequires: libbsd-devel
+%endif
 %endif
 
 # user-space and kernel changes are only available for x86_64, arm,
@@ -61,30 +61,36 @@ Linux in user-space.
 %if 0%{?fedora} || 0%{?rhel} > 7
 %package devel
 Summary: Header files and libraries for %{name}
-Group: Development/Libraries
 Requires: %{name} = %{version}-%{release}
 
 %description devel
 This package contains header files and libraries for %{name}.
+
+%package libs
+Summary: Libraries for %{name}
+Requires: %{name} = %{version}-%{release}
+
+%description libs
+This package contains the libraries for %{name}
 %endif
 
-%package -n %{py2_prefix}-%{name}
-%{?python_provide:%python_provide %{py2_prefix}-%{name}}
+%package -n %{py_prefix}-%{name}
+%{?python_provide:%python_provide %{py_prefix}-%{name}}
 Summary: Python bindings for %{name}
-Group: Development/Languages
-Requires: %{name} = %{version}-%{release} %{py2_prefix}-ipaddr
-%if 0%{?fedora} || 0%{?rhel} > 7
-Requires: python2-protobuf
-%else
+%if 0%{?rhel} && 0%{?rhel} <= 7
 Requires: protobuf-python
+Requires: %{name} = %{version}-%{release} %{py_prefix}-ipaddr
+%else
+Requires: %{py_prefix}-protobuf
+Obsoletes: python2-criu < 3.10-1
 %endif
 
-%description -n %{py2_prefix}-%{name}
-python-%{name} contains Python bindings for %{name}.
+%description -n %{py_prefix}-%{name}
+%{py_prefix}-%{name} contains Python bindings for %{name}.
 
 %package -n crit
 Summary: CRIU image tool
-Requires: %{py2_prefix}-%{name} = %{version}-%{release}
+Requires: %{py_prefix}-%{name} = %{version}-%{release}
 
 %description -n crit
 crit is a tool designed to decode CRIU binary dump files and show
@@ -94,17 +100,6 @@ their content in human-readable form.
 %prep
 %setup -q
 
-%patch1 -p1
-%patch2 -p1
-%patch3 -p1
-%patch4 -p1
-%patch5 -p1
-%patch6 -p1
-%patch7 -p1
-%patch8 -p1
-%patch9 -p1
-%patch10 -p1
-
 %if 0%{?rhel} && 0%{?rhel} <= 7
 %patch100 -p1
 %endif
@@ -112,7 +107,7 @@ their content in human-readable form.
 %build
 # %{?_smp_mflags} does not work
 # -fstack-protector breaks build
-CFLAGS+=`echo %{optflags} | sed -e 's,-fstack-protector\S*,,g'` make V=1 WERROR=0 PREFIX=%{_prefix} RUNDIR=/run/criu
+CFLAGS+=`echo %{optflags} | sed -e 's,-fstack-protector\S*,,g'` make V=1 WERROR=0 PREFIX=%{_prefix} RUNDIR=/run/criu PYTHON=%{py_binary}
 %if 0%{?fedora} || 0%{?rhel} > 7
 make docs V=1
 %endif
@@ -120,7 +115,7 @@ make docs V=1
 
 %install
 make install-criu DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
-make install-lib DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir}
+make install-lib DESTDIR=$RPM_BUILD_ROOT PREFIX=%{_prefix} LIBDIR=%{_libdir} PYTHON=%{py_binary}
 %if 0%{?fedora} || 0%{?rhel} > 7
 # only install documentation on Fedora as it requires asciidoc,
 # which is not available on RHEL7
@@ -142,14 +137,10 @@ rm -rf $RPM_BUILD_ROOT%{_libdir}/pkgconfig
 rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %endif
 
-%post -p /sbin/ldconfig
-%postun -p /sbin/ldconfig
-
 %files
 %{_sbindir}/%{name}
 %doc %{_mandir}/man8/criu.8*
 %if 0%{?fedora} || 0%{?rhel} > 7
-%{_libdir}/*.so.*
 %{_libexecdir}/%{name}
 %endif
 %dir /run/%{name}
@@ -161,11 +152,19 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %{_includedir}/criu
 %{_libdir}/*.so
 %{_libdir}/pkgconfig/*.pc
+
+%files libs
+%{_libdir}/*.so.*
 %endif
 
-%files -n %{py2_prefix}-%{name}
+%files -n %{py_prefix}-%{name}
+%if 0%{?rhel} && 0%{?rhel} <= 7
 %{python2_sitelib}/pycriu/*
 %{python2_sitelib}/*egg-info
+%else
+%{python3_sitelib}/pycriu/*
+%{python3_sitelib}/*egg-info
+%endif
 
 %files -n crit
 %{_bindir}/crit
@@ -173,6 +172,15 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 
 
 %changelog
+* Thu Apr 25 2019 Adrian Reber <adrian@lisas.de> - 3.12-2
+- Updated to official 3.12
+
+* Tue Apr 23 2019 Adrian Reber <adrian@lisas.de> - 3.12-0.1
+- Updated to 3.12 (pre-release)
+- Create libs subpackage
+- Build against SELinux (Fedora and RHEL8)
+- Build against libbsd (Fedora)
+
 * Sun Jul 15 2018 Adrian Reber <areber@redhat.com> - 3.9-5
 - Add patch to fix runc read-only regression (#1598028)
 
