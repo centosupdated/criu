@@ -98,15 +98,11 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %changelog
 * Mon May 25 2020 Jindrich Novy <jnovy@redhat.com> - 3.14-2
 - fix "Need to fix bugs found by coverity."
-- Resolves: #1838991
+- Related: #1821193
 
-* Thu Apr 30 2020 Jindrich Novy <jnovy@redhat.com> - 3.14-1
-- update to https://github.com/checkpoint-restore/criu/releases/tag/v3.14
-- Related: RHELPLAN-39206
-
-* Sat Apr 18 2020 Jindrich Novy <jnovy@redhat.com> - 3.13-1
-- update to 3.13
-- Related: RHELPLAN-39206
+* Tue May 12 2020 Jindrich Novy <jnovy@redhat.com> - 3.14-1
+- synchronize containter-tools 8.3.0 with 8.2.1
+- Related: #1821193
 
 * Mon May 13 2019 Adrian Reber <adrian@lisas.de> - 3.12-9
 - Added additional fixup patches for the socket labelling
