@@ -100,7 +100,7 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %changelog
 * Wed Nov 04 2020 Jindrich Novy <jnovy@redhat.com> - 3.15-1
 - update to https://github.com/checkpoint-restore/criu/releases/tag/v3.15
-- Related: #1888571
+- Related: #1883490
 
 * Mon May 25 2020 Jindrich Novy <jnovy@redhat.com> - 3.14-2
 - fix "Need to fix bugs found by coverity."
