@@ -5,19 +5,20 @@
 # parasite code breaks if annobin is enabled.
 %undefine _annotated_build
 
+%global git0 https://github.com/checkpoint-restore/criu/
+%global commit0 f68da4a86fee62af216e9e7520f4916aa29e797b
+%global shortcommit0 %(c=%{commit0}; echo ${c:0:7})
+
 Name: criu
-Version: 3.14
-Release: 2%{?dist}
+Version: 3.15
+Release: 1%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
 License: GPLv2
 URL: http://criu.org/
-Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
+Source0: %{git0}/archive/%{commit0}/v%{version}.tar.gz
 Source1: criu-tmpfiles.conf
-# related bug: https://bugzilla.redhat.com/show_bug.cgi?id=1838991
-# patch:       https://patch-diff.githubusercontent.com/raw/checkpoint-restore/criu/pull/1075.patch
-Patch0: criu-1838991.patch
 BuildRequires: gcc
 BuildRequires: systemd
 BuildRequires: libnet-devel
@@ -25,6 +26,7 @@ BuildRequires: protobuf-devel protobuf-c-devel %{py_prefix}-devel libnl3-devel l
 BuildRequires: asciidoc xmlto
 BuildRequires: perl-interpreter
 BuildRequires: libselinux-devel
+BuildRequires: git
 # Checkpointing containers with a tmpfs requires tar
 Recommends: tar
 
@@ -56,7 +58,7 @@ crit is a tool designed to decode CRIU binary dump files and show
 their content in human-readable form.
 
 %prep
-%autosetup -p1
+%autosetup -Sgit -n %{name}-%{commit0}
 
 %build
 # %{?_smp_mflags} does not work
@@ -96,6 +98,10 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %doc %{_mandir}/man1/crit.1*
 
 %changelog
+* Wed Nov 04 2020 Jindrich Novy <jnovy@redhat.com> - 3.15-1
+- update to https://github.com/checkpoint-restore/criu/releases/tag/v3.15
+- Related: #1883490
+
 * Mon May 25 2020 Jindrich Novy <jnovy@redhat.com> - 3.14-2
 - fix "Need to fix bugs found by coverity."
 - Related: #1821193
