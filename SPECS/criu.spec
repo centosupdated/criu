@@ -7,7 +7,7 @@
 
 Name: criu
 Version: 3.15
-Release: 2%{?dist}
+Release: 3%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
@@ -41,6 +41,7 @@ Linux in user-space.
 %package devel
 Summary: Header files and libraries for %{name}
 Requires: %{name} = %{version}-%{release}
+Requires: criu-libs = %{version}-%{release}
 
 %description devel
 This package contains header files and libraries for %{name}.
@@ -115,6 +116,11 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %doc %{_mandir}/man1/crit.1*
 
 %changelog
+* Fri Aug 06 2021 Jindrich Novy <jnovy@redhat.com> - 3.15-3
+- add Requires: criu-libs = %%{version}-%%{release} in criu-devel
+- add gating tests
+- Related: #1934415
+
 * Tue Jul 20 2021 Jindrich Novy <jnovy@redhat.com> - 3.15-2
 - add -devel and -libs subpackages
 - Resolves: #1971718
