@@ -5,13 +5,9 @@
 # that is fixed, disable LTO.
 %global _lto_cflags %%{nil}
 
-# With annobin enabled, CRIU does not work anymore. It seems CRIU's
-# parasite code breaks if annobin is enabled.
-%undefine _annotated_build
-
 Name: criu
 Version: 3.15
-Release: 12%{?dist}
+Release: 13%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
@@ -30,6 +26,9 @@ BuildRequires: gnutls-devel
 BuildRequires: make
 # Checkpointing containers with a tmpfs requires tar
 Recommends: tar
+
+Patch0: 0001-util-make-page-server-IPv6-safe.patch
+Patch1: 0001-Fix-building-with-annobin.patch
 
 # user-space and kernel changes are only available for x86_64, arm,
 # ppc64le, aarch64 and s390x
@@ -74,6 +73,8 @@ their content in human-readable form.
 
 %prep
 %setup -q
+%patch0 -p1
+%patch1 -p1
 
 %build
 # %{?_smp_mflags} does not work
@@ -118,6 +119,10 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %doc %{_mandir}/man1/crit.1*
 
 %changelog
+* Mon Jan 31 2022 Adrian Reber <areber@redhat.com> - 3.15-13
+- Apply patch to build with annobin enabled
+- Apply patch to fix unsafe IPv6 handling
+
 * Mon Sep 6 2021 Radostin Stoyanov <radostin@redhat.com> - 3.15-12
 - Increase release number from 11 to 12
 - Disable podman test when crun doesn't support checkpoint/restore
