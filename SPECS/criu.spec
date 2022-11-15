@@ -6,14 +6,14 @@
 %global _lto_cflags %%{nil}
 
 Name: criu
-Version: 3.15
-Release: 13%{?dist}
+Version: 3.17
+Release: 4%{?dist}
 Provides: crtools = %{version}-%{release}
 Obsoletes: crtools <= 1.0-2
 Summary: Tool for Checkpoint/Restore in User-space
 License: GPLv2
 URL: http://criu.org/
-Source0: http://download.openvz.org/criu/criu-%{version}.tar.bz2
+Source0: https://github.com/checkpoint-restore/criu/archive/v%{version}/criu-%{version}.tar.gz
 Source1: criu-tmpfiles.conf
 BuildRequires: gcc
 BuildRequires: systemd
@@ -27,8 +27,8 @@ BuildRequires: make
 # Checkpointing containers with a tmpfs requires tar
 Recommends: tar
 
-Patch0: 0001-util-make-page-server-IPv6-safe.patch
-Patch1: 0001-Fix-building-with-annobin.patch
+Patch0: 0001-Fix-building-with-annobin.patch
+Patch1: criu.pc.patch
 
 # user-space and kernel changes are only available for x86_64, arm,
 # ppc64le, aarch64 and s390x
@@ -43,6 +43,7 @@ Linux in user-space.
 %package devel
 Summary: Header files and libraries for %{name}
 Requires: %{name} = %{version}-%{release}
+Requires: %{name}-libs = %{version}-%{release}
 
 %description devel
 This package contains header files and libraries for %{name}.
@@ -93,11 +94,17 @@ install -d -m 0755 %{buildroot}/run/%{name}/
 # remove static libs
 rm $RPM_BUILD_ROOT%{_libdir}/*.a
 rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
+# remove compel man-page
+rm $RPM_BUILD_ROOT%{_mandir}/man1/compel.1*
+# remove amdgpu plugin man-page
+rm $RPM_BUILD_ROOT%{_mandir}/man1/amdgpu_plugin.1*
+# remove criu-ns
+rm $RPM_BUILD_ROOT%{_sbindir}/criu-ns
+rm $RPM_BUILD_ROOT%{_mandir}/man1/criu-ns.1*
 
 %files
 %{_sbindir}/%{name}
 %{_mandir}/man8/criu.8*
-%{_mandir}/man1/compel.1*
 %dir /run/%{name}
 %{_tmpfilesdir}/%{name}.conf
 %doc README.md COPYING
@@ -119,6 +126,17 @@ rm -rf $RPM_BUILD_ROOT%{_libexecdir}/%{name}
 %doc %{_mandir}/man1/crit.1*
 
 %changelog
+* Mon Jul 11 2022 Radostin Stoyanov <radostin@redhat.com> - 3.17-4
+- Rebuilt to pick up glibc rseq() changes
+
+* Mon Jul 04 2022 Radostin Stoyanov <radostin@redhat.com> - 3.17-3
+- Add libprotobuf-c dependency requirement
+
+* Mon May 09 2022 Adrian Reber <areber@redhat.com> - 3.17-2
+- Update to 3.17
+- Drop upstreamed patch
+- Remove compel man-page
+
 * Mon Jan 31 2022 Adrian Reber <areber@redhat.com> - 3.15-13
 - Apply patch to build with annobin enabled
 - Apply patch to fix unsafe IPv6 handling
